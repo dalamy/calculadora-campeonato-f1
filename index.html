@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calculador Campeonato F1</title>
+    <style>
+        :root{
+            --bg:#0b0b0b; --card:#0f1720; --accent:#e10600; --muted:#9aa4af; --glass: rgba(255,255,255,0.04);
+        }
+        html,body{height:100%;}
+    body { font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; padding: 0; margin: 0; background: linear-gradient(180deg,#050505 0%, #0d0d0f 60%); background-attachment: fixed; background-size: cover; color:#e6eef6 }
+        h1{margin:0 0 6px 0; font-weight:700; letter-spacing: -0.5px;}
+        .subtitle{color:var(--muted); margin:0 0 18px 0}
+    .container{width:100%; padding:12px 18px; box-sizing:border-box}
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; align-items: start; }
+        .card { background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent); border-radius:12px; padding:16px; box-shadow: 0 6px 18px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.03) }
+        table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; background: transparent }
+        th, td { padding: 8px 10px; text-align: left; border-bottom: 1px dashed rgba(255,255,255,0.04); }
+        th { color:var(--muted); font-size:0.85rem }
+    td input[type=text], td input[type=number], select { width:100%; padding:6px 8px; border-radius:6px; border: none; background: rgba(255,255,255,0.02); color:inherit }
+    select { -webkit-appearance: none; appearance: none; background: rgba(255,255,255,0.02) !important; color: inherit !important; }
+    select option, select optgroup { background: #0b0b0b; color: #e6eef6 }
+    select:focus { outline: 2px solid rgba(225,16,0,0.16) }
+    .team-dot{ display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:8px; vertical-align:middle; border:1px solid rgba(255,255,255,0.06) }
+    /* constrain inputs in drivers table so columns don't stretch */
+    /* allow driver name to expand inside the driver-cell so full names fit */
+    #driversTable td input[type=text] { max-width: none }
+    /* driver cell: dot + name on same line */
+    .driver-cell{ display:flex; align-items:center; gap:8px }
+    .driver-cell .driver-name{ flex:1; min-width:0 }
+    #driversTable td input[type=number] { max-width: 72px }
+        .small { font-size: 0.9rem; color: var(--muted); }
+        .race-positions { max-height: 420px; overflow:auto; padding-right:6px }
+        .actions { margin-top: 12px; display:flex; gap:8px; }
+        button{ background:var(--accent); color:white; padding:8px 10px; border-radius:8px; border:none; font-weight:600 }
+        button.secondary{ background:transparent; border:1px solid rgba(255,255,255,0.06); color:var(--muted) }
+    .races-list ul{ list-style:none; padding:0; margin:0 }
+    .race-item{ display:block; padding:12px; border-radius:10px; background: linear-gradient(90deg, rgba(255,255,255,0.02), transparent); margin-bottom:10px }
+    .race-meta{ color:var(--muted); font-size:0.9rem }
+    .pill{ background:var(--glass); padding:6px 10px; border-radius:999px; color:var(--muted); font-weight:600 }
+    .race-positions-list { margin-top:8px; margin-bottom:10px; padding-left:16px }
+    .race-positions-list li{ padding:4px 0; border-bottom: 1px dashed rgba(255,255,255,0.03); }
+    .race-footer{ display:flex; gap:8px; justify-content:flex-end }
+        /* responsive */
+        @media (max-width:1100px){ .grid{ grid-template-columns: 1fr 420px; } .container{padding:12px} }
+        @media (max-width:820px){ .grid{ grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Calculador de Campeonato F1</h1>
+        <p class="subtitle">Edita pilotos y puntos, crea carreras (Sprint/GP/Personalizada), edita el historial y guarda automáticamente en tu navegador.</p>
+
+        <div class="grid">
+            <div class="card">
+                <h2 style="margin-top:0">Tabla de pilotos (20)</h2>
+                <p class="small">Introduce los puntos iniciales y pulsa <strong>Guardar puntos iniciales</strong>.</p>
+                <table id="driversTable">
+                    <thead>
+                        <tr><th>#</th><th>Piloto</th><th style="width:80px">Puntos iniciales</th><th style="width:80px">Puntos actuales</th></tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+                <div class="actions">
+                    <button id="saveInitial">Guardar puntos iniciales</button>
+                    <button id="resetAll" class="secondary">Resetear todo</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 style="margin-top:0">Crear / Editar carrera</h2>
+                <form id="raceForm">
+                    <label style="display:block; margin-bottom:8px">Nombre de la carrera: <input type="text" id="raceName" placeholder="Ej: GP España" required></label>
+                    <p class="small">Tipo de carrera:</p>
+                    <div style="display:flex; gap:12px; margin-bottom:8px">
+                        <label style="font-weight:600"><input type="radio" name="raceType" value="gp" checked> GP</label>
+                        <label style="font-weight:600"><input type="radio" name="raceType" value="sprint"> Sprint</label>
+                        <label style="font-weight:600"><input type="radio" name="raceType" value="custom"> Personalizada</label>
+                    </div>
+
+                    <div id="customPointsArea" style="display:none; margin-top:8px;">
+                        <p class="small">Puntos personalizados (separados por comas desde la 1ª posición). Ej: 25,18,15,12,10,8,6,4,2,1</p>
+                        <input type="text" id="customPoints" placeholder="25,18,15,...">
+                    </div>
+
+                    <hr style="border:none;border-top:1px solid rgba(255,255,255,0.04); margin:12px 0">
+                    <p class="small">Asigna los pilotos a cada puesto (no se permiten duplicados).</p>
+                    <div class="race-positions" id="positionsArea">
+                        <!-- position selectors injected by JS -->
+                    </div>
+
+                    <div class="actions">
+                        <button type="submit" id="submitRaceBtn">Añadir carrera y aplicar puntos</button>
+                        <button type="button" id="cancelEdit" class="secondary" style="display:none">Cancelar</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2 style="margin-top:0">Historial de carreras</h2>
+                <div id="racesBox">
+                    <ul id="racesList"></ul>
+                </div>
+                <div style="margin-top:12px" class="small">Haz click en <strong>Editar</strong> para volver a cargar una carrera en el formulario y modificar posiciones o puntos. Todo se guarda automáticamente.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // Equipos (id, nombre, color para el puntito)
+    const TEAMS = [
+        { id: 'redbull', name: 'Red Bull Racing', color: '#0600ef' },
+        { id: 'mclaren', name: 'McLaren', color: '#ff6f00' },
+        { id: 'mercedes', name: 'Mercedes', color: '#00d2be' },
+        { id: 'ferrari', name: 'Ferrari', color: '#dc0000' },
+        { id: 'aston', name: 'Aston Martin', color: '#006f3d' },
+        { id: 'williams', name: 'Williams', color: '#005aff' },
+        { id: 'sauber', name: 'Sauber', color: '#ff6eb4' },
+        { id: 'haas', name: 'Haas', color: '#b51e1e' },
+        { id: 'alpine', name: 'Alpine', color: '#0033a0' },
+        { id: 'racingbulls', name: 'Racing Bulls', color: '#c00040' }
+    ];
+
+    // Parrilla 2025 con equipo fijo (no editable)
+    const baseDrivers = [
+        { id:0, name: 'Max Verstappen', teamId: 'redbull' },
+        { id:1, name: 'Liam Lawson', teamId: 'racingbulls' },
+        { id:2, name: 'Lando Norris', teamId: 'mclaren' },
+        { id:3, name: 'Oscar Piastri', teamId: 'mclaren' },
+        { id:4, name: 'George Russell', teamId: 'mercedes' },
+        { id:5, name: 'Kimi Antonelli', teamId: 'mercedes' },
+        { id:6, name: 'Charles Leclerc', teamId: 'ferrari' },
+        { id:7, name: 'Lewis Hamilton', teamId: 'ferrari' },
+        { id:8, name: 'Fernando Alonso', teamId: 'aston' },
+        { id:9, name: 'Lance Stroll', teamId: 'aston' },
+        { id:10, name: 'Alexander Albon', teamId: 'williams' },
+        { id:11, name: 'Carlos Sainz', teamId: 'williams' },
+        { id:12, name: 'Gabriel Bortoleto', teamId: 'sauber' },
+        { id:13, name: 'Nico Hülkenberg', teamId: 'sauber' },
+        { id:14, name: 'Oliver Bearman', teamId: 'haas' },
+        { id:15, name: 'Esteban Ocon', teamId: 'haas' },
+        { id:16, name: 'Pierre Gasly', teamId: 'alpine' },
+        { id:17, name: 'Franco Colapinto', teamId: 'alpine' },
+        { id:18, name: 'Isack Hadjar', teamId: 'racingbulls' },
+        { id:19, name: 'Yuki Tsunoda', teamId: 'redbull' }
+    ];
+
+    // Estado inicial propuesto por el usuario (se usa si no hay nada en localStorage)
+    const DEFAULT_STATE = {
+        "drivers":[{"id":0,"name":"Max Verstappen","teamId":"redbull","initial":281,"current":447},{"id":1,"name":"Liam Lawson","teamId":"racingbulls","initial":30,"current":44},{"id":2,"name":"Lando Norris","teamId":"mclaren","initial":314,"current":414},{"id":3,"name":"Oscar Piastri","teamId":"mclaren","initial":336,"current":448},{"id":4,"name":"George Russell","teamId":"mercedes","initial":244,"current":327},{"id":5,"name":"Kimi Antonelli","teamId":"mercedes","initial":89,"current":130},{"id":6,"name":"Charles Leclerc","teamId":"ferrari","initial":177,"current":222},{"id":7,"name":"Lewis Hamilton","teamId":"ferrari","initial":130,"current":163},{"id":8,"name":"Fernando Alonso","teamId":"aston","initial":36,"current":42},{"id":9,"name":"Lance Stroll","teamId":"aston","initial":32,"current":39},{"id":10,"name":"Alexander Albon","teamId":"williams","initial":73,"current":81},{"id":11,"name":"Carlos Sainz","teamId":"williams","initial":38,"current":54},{"id":12,"name":"Gabriel Bortoleto","teamId":"sauber","initial":18,"current":18},{"id":13,"name":"Nico Hülkenberg","teamId":"sauber","initial":37,"current":47},{"id":14,"name":"Oliver Bearman","teamId":"haas","initial":18,"current":31},{"id":15,"name":"Esteban Ocon","teamId":"haas","initial":28,"current":39},{"id":16,"name":"Pierre Gasly","teamId":"alpine","initial":20,"current":24},{"id":17,"name":"Franco Colapinto","teamId":"alpine","initial":0,"current":8},{"id":18,"name":"Isack Hadjar","teamId":"racingbulls","initial":39,"current":40},{"id":19,"name":"Yuki Tsunoda","teamId":"redbull","initial":22,"current":22}],
+        "races":[{"name":"EEUU","type":"gp","pointsArray":[25,18,15,12,10,8,6,4,2,1],"results":[0,2,3,4,5,7,6,10,11,18,17,16,15,14,12,9,8,19,13,1]},{"name":"Mexico","type":"gp","pointsArray":[25,18,15,12,10,8,6,4,2,1],"results":[0,2,3,4,5,7,6,8,10,11,13,14,16,18,17,15,12,9,1,19]},{"name":"Brasil","type":"sprint","pointsArray":[8,7,6,5,4,3,2,1],"results":[0,3,2,4,13,14,9,5,6,7,12,17,15,16,19,18,11,1,10,8]},{"name":"Brasil","type":"gp","pointsArray":[25,18,15,12,10,8,6,4,2,1],"results":[0,3,2,4,15,14,13,16,17,9,8,1,10,7,5,19,11,18,6,12]},{"name":"Las Vegas","type":"gp","pointsArray":[25,18,15,12,10,8,6,4,2,1],"results":[0,3,6,11,4,5,2,7,8,14,15,10,9,12,16,1,13,17,19,18]},{"name":"QATAR","type":"sprint","pointsArray":[8,7,6,5,4,3,2,1],"results":[0,2,3,4,6,7,5,11,10,14,12,9,8,16,15,18,19,13,1,17]},{"name":"QATAR","type":"gp","pointsArray":[25,18,15,12,10,8,6,4,2,1],"results":[0,2,3,4,5,7,6,1,10,15,11,12,9,14,13,16,19,17,8,18]},{"name":"ABU DHABI","type":"gp","pointsArray":[25,18,15,12,10,8,6,4,2,1],"results":[0,3,4,2,1,6,17,9,7,14,16,11,10,8,5,12,13,19,18,15]}]
+    };
+
+    // Default points distributions
+    const POINTS_GP = [25,18,15,12,10,8,6,4,2,1];
+    const POINTS_SPRINT = [8,7,6,5,4,3,2,1];
+
+    // State
+    let drivers = [];
+    let races = []; // {name,type,pointsArray,results: [driverId per position]}
+    let editingRaceIndex = -1; // -1 = new, otherwise index in races
+
+    const STORAGE_KEY = 'f1_champ_v1';
+
+    const driversTableBody = document.querySelector('#driversTable tbody');
+    const positionsArea = document.getElementById('positionsArea');
+    const racesList = document.getElementById('racesList');
+    // container for constructors
+    // we'll inject a constructors table below driversTable
+    const constructorsContainer = document.createElement('div');
+    constructorsContainer.className = 'card';
+    constructorsContainer.innerHTML = `<h2 style="margin-top:0">Tabla de constructores</h2><table id="constructorsTable"><thead><tr><th>#</th><th>Escudería</th><th style="width:140px">Puntos</th></tr></thead><tbody></tbody></table>`;
+    // insert after drivers card
+    const driversCard = document.querySelector('.grid .card');
+    if (driversCard && driversCard.parentNode) driversCard.parentNode.insertBefore(constructorsContainer, driversCard.nextSibling);
+
+    function initDrivers() {
+        // Try to load from storage
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                // restore drivers and races but fall back to baseDrivers if missing
+                if (parsed.drivers && Array.isArray(parsed.drivers) && parsed.drivers.length===baseDrivers.length) {
+                    drivers = parsed.drivers.map((d,i)=>({ id: Number(d.id ?? i), name: d.name, teamId: d.teamId || baseDrivers[i].teamId, initial: Number(d.initial)||0, current: Number(d.current)||0 }));
+                } else {
+                    drivers = baseDrivers.map((b,i) => ({ id: b.id, name: b.name, teamId: b.teamId, initial:0, current:0 }));
+                }
+                races = Array.isArray(parsed.races) ? parsed.races.map(r=>({
+                    name: r.name,
+                    type: r.type,
+                    pointsArray: Array.isArray(r.pointsArray) ? r.pointsArray.map(n=>Number(n)||0) : [],
+                    results: Array.isArray(r.results) ? r.results.map(x=> x===''? '' : Number(x)) : []
+                })) : [];
+            } catch(e) {
+                console.warn('Failed to parse saved state', e);
+                // Fall back to DEFAULT_STATE when parsing fails
+                if (DEFAULT_STATE && DEFAULT_STATE.drivers) {
+                    drivers = DEFAULT_STATE.drivers.map((d,i)=>({ id: Number(d.id ?? i), name: d.name, teamId: d.teamId || baseDrivers[i].teamId, initial: Number(d.initial)||0, current: Number(d.current)||0 }));
+                    races = Array.isArray(DEFAULT_STATE.races) ? DEFAULT_STATE.races.map(r=>({
+                        name: r.name,
+                        type: r.type,
+                        pointsArray: Array.isArray(r.pointsArray) ? r.pointsArray.map(n=>Number(n)||0) : [],
+                        results: Array.isArray(r.results) ? r.results.map(x=> x===''? '' : Number(x)) : []
+                    })) : [];
+                } else {
+                    drivers = baseDrivers.map((b,i) => ({ id: b.id, name: b.name, teamId: b.teamId, initial:0, current:0 }));
+                    races = [];
+                }
+            }
+        } else {
+            // No saved data: use DEFAULT_STATE if present, otherwise baseDrivers
+            if (DEFAULT_STATE && DEFAULT_STATE.drivers) {
+                drivers = DEFAULT_STATE.drivers.map((d,i)=>({ id: Number(d.id ?? i), name: d.name, teamId: d.teamId || baseDrivers[i].teamId, initial: Number(d.initial)||0, current: Number(d.current)||0 }));
+                races = Array.isArray(DEFAULT_STATE.races) ? DEFAULT_STATE.races.map(r=>({
+                    name: r.name,
+                    type: r.type,
+                    pointsArray: Array.isArray(r.pointsArray) ? r.pointsArray.map(n=>Number(n)||0) : [],
+                    results: Array.isArray(r.results) ? r.results.map(x=> x===''? '' : Number(x)) : []
+                })) : [];
+            } else {
+                drivers = baseDrivers.map((b,i) => ({ id: b.id, name: b.name, teamId: b.teamId, initial:0, current:0 }));
+                races = [];
+            }
+        }
+    renderDriversTable();
+    renderPositionsSelectors();
+    recalcStandings();
+    renderRacesList();
+    }
+
+    function renderDriversTable() {
+        driversTableBody.innerHTML = '';
+        drivers.forEach((d, idx) => {
+            const tr = document.createElement('tr');
+            const team = TEAMS.find(t=>t.id===d.teamId);
+            const dot = team ? `<span class="team-dot" style="background:${team.color}"></span>` : '';
+            tr.innerHTML = `\
+                <td>${idx+1}</td>\
+                <td><div class="driver-cell">${dot}<input type="text" class="driver-name" data-id="${d.id}" value="${escapeHtml(d.name)}"></div></td>\
+                <td><input type="number" min="0" class="driver-initial" data-id="${d.id}" value="${d.initial}"></td>\
+                <td><strong class="driver-current" data-id="${d.id}">${d.current}</strong></td>\
+            `;
+            driversTableBody.appendChild(tr);
+        });
+        // Attach listeners for name/initial edits
+        document.querySelectorAll('.driver-name').forEach(inp => inp.addEventListener('change', e => {
+            const id = Number(e.target.dataset.id); const real = drivers.find(x=>x.id==id); if (real) { real.name = e.target.value.trim(); renderAll(); renderPositionsSelectors(); saveToStorage(); }
+        }));
+        document.querySelectorAll('.driver-initial').forEach(inp => inp.addEventListener('change', e => {
+            const id = Number(e.target.dataset.id); const real = drivers.find(x=>x.id==id); if (real) { real.initial = Number(e.target.value)||0; renderAll(); saveToStorage(); }
+        }));
+    }
+
+    function escapeHtml(str){ return String(str).replace(/[&<>\"']/g, s=>({ '&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;' })[s]); }
+
+    function renderPositionsSelectors() {
+        // We will show 20 position selectors
+        // optional parameter: if the function is called with a selectedResults array,
+        // those values will be used to pre-select positions (used when editing a race)
+        const selectedResults = arguments[0] && Array.isArray(arguments[0]) ? arguments[0] : null;
+        positionsArea.innerHTML = '';
+        for (let pos=1; pos<=20; pos++) {
+            const row = document.createElement('div');
+            row.style.display = 'flex';
+            row.style.alignItems = 'center';
+            row.style.gap = '8px';
+            row.style.marginBottom = '8px';
+            const num = document.createElement('div'); num.style.width = '36px'; num.style.fontWeight='700'; num.textContent = `#${pos}`;
+            const sel = document.createElement('select');
+            sel.style.flex = '1';
+            sel.dataset.pos = pos-1;
+            const emptyOpt = document.createElement('option'); emptyOpt.value=''; emptyOpt.text='-- (vacío) --'; sel.appendChild(emptyOpt);
+            // populate with all drivers initially; we'll prune unavailable ones afterwards
+            drivers.forEach(d => { const o=document.createElement('option'); o.value=d.id; o.text = d.name; sel.appendChild(o); });
+            // if provided, set initial value for this position
+            if (selectedResults && typeof selectedResults[pos-1] !== 'undefined' && selectedResults[pos-1] !== null && selectedResults[pos-1] !== '') {
+                sel.value = String(selectedResults[pos-1]);
+            } else {
+                sel.value = '';
+            }
+            sel.addEventListener('change', onPositionChange);
+            row.appendChild(num);
+            row.appendChild(sel);
+            positionsArea.appendChild(row);
+        }
+        // after all selects are in the DOM, prune options so that each select only shows
+        // drivers that are not selected in other selects (but keep its own selection visible)
+        updatePositionOptions();
+    }
+
+    // Rebuild options for all position selects so that a driver already chosen in another
+    // select is not offered again (preserve each select's current value if any)
+    function updatePositionOptions() {
+        const selects = Array.from(positionsArea.querySelectorAll('select'));
+        // compute first-occurrence selected values
+        const selectedFirst = new Map();
+        selects.forEach((s, i) => {
+            const v = s.value;
+            if (v !== '') {
+                if (!selectedFirst.has(String(v))) selectedFirst.set(String(v), i);
+            }
+        });
+
+        const selectedSet = new Set(Array.from(selectedFirst.keys()));
+
+        selects.forEach((s, idx) => {
+            const currentVal = s.value;
+            // remove all options
+            while (s.firstChild) s.removeChild(s.firstChild);
+            // re-add placeholder
+            const emptyOpt = document.createElement('option'); emptyOpt.value=''; emptyOpt.text='-- (vacío) --'; s.appendChild(emptyOpt);
+            // for each driver, include option only if it's not selected in another select
+            // or if it is the current value for this select
+            drivers.forEach(d => {
+                const idStr = String(d.id);
+                const isTakenElsewhere = selectedSet.has(idStr) && selectedFirst.get(idStr) !== idx;
+                if (!isTakenElsewhere || idStr === String(currentVal)) {
+                    const o = document.createElement('option'); o.value = d.id; o.text = d.name; s.appendChild(o);
+                }
+            });
+            // restore value if still present, otherwise clear
+            const found = Array.from(s.options).some(opt => opt.value === String(currentVal));
+            s.value = found ? String(currentVal) : '';
+        });
+    }
+
+    function onPositionChange() {
+    // Update other selects so duplicates can't be chosen. We rebuild available options
+    // and preserve each select's own selection.
+    updatePositionOptions();
+    }
+
+    function getPointsArrayForType(type, customStr) {
+        if (type==='gp') return POINTS_GP.slice();
+        if (type==='sprint') return POINTS_SPRINT.slice();
+        if (type==='custom') {
+            if (!customStr) return [];
+            return customStr.split(',').map(s=>Number(s.trim())).filter(n=>!isNaN(n));
+        }
+        return [];
+    }
+
+    function applyRace(name, type, pointsArray, results) {
+    // normalize
+    const pa = Array.isArray(pointsArray) ? pointsArray.map(n=>Number(n)||0) : [];
+    const rs = Array.isArray(results) ? results.map(x=> x===''? '' : Number(x)) : [];
+    const race = { name, type, pointsArray: pa, results: rs };
+        if (editingRaceIndex>=0) {
+            races[editingRaceIndex] = race;
+            editingRaceIndex = -1;
+            document.getElementById('cancelEdit').style.display='none';
+            document.getElementById('submitRaceBtn').textContent = 'Añadir carrera y aplicar puntos';
+        } else {
+            races.push(race);
+        }
+        recalcStandings();
+        renderRacesList();
+        saveToStorage();
+    }
+
+    function recalcStandings() {
+        // Reset current points to initial
+        drivers.forEach(d => d.current = Number(d.initial)||0);
+        // Apply all races
+        races.forEach(r => {
+            r.results.forEach((driverId, posIdx) => {
+                if (driverId===''||driverId==null||driverId===undefined||driverId==="") return;
+                const points = r.pointsArray[posIdx]||0;
+                if (!points) return;
+                const d = drivers.find(x=>x.id==driverId);
+                if (d) d.current = Number(d.current||0) + Number(points);
+            });
+        });
+        // Sort visual table by current points descending
+        renderDriversTableSorted();
+    // update constructors view
+    renderConstructorsTable();
+    }
+
+    function renderDriversTableSorted() {
+        // show table sorted by current points desc but still allow editing names/initials
+        const copy = drivers.map(d=>({ ...d }));
+        copy.sort((a,b)=>b.current - a.current);
+        driversTableBody.innerHTML = '';
+        copy.forEach((d, idx) => {
+            const team = TEAMS.find(t=>t.id===d.teamId);
+            const dot = team ? `<span class="team-dot" style="background:${team.color}"></span>` : '';
+            const tr = document.createElement('tr');
+            tr.innerHTML = `\
+                <td>${idx+1}</td>\
+                <td><div class="driver-cell">${dot}<input type="text" class="driver-name" data-id="${d.id}" value="${escapeHtml(d.name)}"></div></td>\
+                <td><input type="number" min="0" class="driver-initial" data-id="${d.id}" value="${d.initial}"></td>\
+                <td><strong class="driver-current" data-id="${d.id}">${d.current}</strong></td>\
+            `;
+            driversTableBody.appendChild(tr);
+        });
+        // Reattach listeners (change names/initials affects original drivers array)
+        document.querySelectorAll('.driver-name').forEach(inp => inp.addEventListener('change', e => {
+            const id = Number(e.target.dataset.id); const real = drivers.find(x=>x.id==id); if (real) { real.name = e.target.value.trim(); renderAll(); renderPositionsSelectors(); saveToStorage(); }
+        }));
+        document.querySelectorAll('.driver-initial').forEach(inp => inp.addEventListener('change', e => {
+            const id = Number(e.target.dataset.id); const real = drivers.find(x=>x.id==id); if (real) { real.initial = Number(e.target.value)||0; renderAll(); saveToStorage(); }
+        }));
+    }
+
+    function renderRacesList() {
+        racesList.innerHTML = '';
+        races.forEach((r, idx) => {
+            const li = document.createElement('li');
+            // podium (top 3) summary
+            const podium = r.results.slice(0,3).map((id,pos)=>{
+                const name = (id===''||id==null||id===undefined) ? '-' : (drivers.find(d=>d.id==id)?.name || '-');
+                const pts = r.pointsArray[pos] || 0;
+                return `<div>${pos+1}. <strong>${escapeHtml(name)}</strong> — <span style="color:var(--accent)">${pts}</span></div>`;
+            }).join('');
+            // full positions hidden by default
+            const fullPosItems = r.results.slice(0, r.pointsArray.length).map((id,pos)=>{
+                const name = (id===''||id==null||id===undefined) ? '-' : (drivers.find(d=>d.id==id)?.name || '-');
+                const pts = r.pointsArray[pos] || 0;
+                return `<li>${pos+1}. <strong>${escapeHtml(name)}</strong> — <span style="color:var(--accent)">${pts}</span></li>`;
+            }).join('');
+            li.innerHTML = `
+                <div class="race-item">
+                    <div>
+                        <div style="display:flex; align-items:center; gap:8px; justify-content:space-between">
+                            <div><span class="pill">${escapeHtml(r.type.toUpperCase())}</span> <strong>${escapeHtml(r.name)}</strong></div>
+                            <div><button data-toggle="${idx}" class="secondary">Expandir</button></div>
+                        </div>
+                        <div class="race-meta" style="margin-top:8px">${podium}</div>
+                        <ul class="race-positions-list" id="fullpos-${idx}" style="display:none; margin-top:8px">${fullPosItems}</ul>
+                    </div>
+                    <div class="race-footer" style="margin-top:8px">
+                        <button data-edit="${idx}" class="secondary">Editar</button>
+                        <button data-del="${idx}" class="secondary">Eliminar</button>
+                    </div>
+                </div>
+            `;
+            racesList.appendChild(li);
+        });
+        // edit/delete handlers
+        racesList.querySelectorAll('button[data-del]').forEach(b => b.addEventListener('click', e=>{
+            const i = Number(e.target.dataset.del); if (!confirm('Eliminar esta carrera?')) return; races.splice(i,1); recalcStandings(); renderRacesList(); saveToStorage();
+        }));
+        racesList.querySelectorAll('button[data-edit]').forEach(b => b.addEventListener('click', e=>{
+            const i = Number(e.target.dataset.edit); loadRaceIntoForm(i);
+        }));
+        // expand/collapse handlers
+        racesList.querySelectorAll('button[data-toggle]').forEach(b => b.addEventListener('click', e=>{
+            const i = Number(e.target.dataset.toggle);
+            const ul = document.getElementById(`fullpos-${i}`);
+            if (!ul) return;
+            const isHidden = ul.style.display === 'none';
+            ul.style.display = isHidden ? 'block' : 'none';
+            e.target.textContent = isHidden ? 'Colapsar' : 'Expandir';
+        }));
+    }
+
+    function loadRaceIntoForm(index) {
+        const r = races[index];
+        if (!r) return;
+        editingRaceIndex = index;
+        document.getElementById('raceName').value = r.name;
+        document.querySelectorAll('input[name="raceType"]').forEach(inp => inp.checked = (inp.value===r.type));
+        if (r.type==='custom') { document.getElementById('customPointsArea').style.display='block'; document.getElementById('customPoints').value = (r.pointsArray || []).join(','); } else { document.getElementById('customPointsArea').style.display='none'; document.getElementById('customPoints').value=''; }
+    // populate selects and pre-select the saved results. The renderer will prune
+    // other selects so duplicates won't appear in dropdown lists.
+    renderPositionsSelectors(r.results);
+        document.getElementById('submitRaceBtn').textContent = 'Guardar cambios';
+        document.getElementById('cancelEdit').style.display='inline-block';
+    // Scroll the race form into view (centered) and focus the name input so
+    // on mobile the user sees the edit UI instead of the very top of the page.
+    const formEl = document.getElementById('raceForm');
+    if (formEl && formEl.scrollIntoView) formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const nameInput = document.getElementById('raceName');
+    if (nameInput && nameInput.focus) nameInput.focus({ preventScroll: true });
+    }
+
+    function saveToStorage(){
+        // store drivers with teamId, name and points
+        const payload = { drivers: drivers.map(d=>({ id:d.id, name:d.name, teamId: d.teamId, initial: Number(d.initial)||0, current: Number(d.current)||0 })), races };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    }
+
+    // Compute constructors totals from current drivers
+    function recalcConstructors() {
+        const totals = {};
+        drivers.forEach(d => {
+            const t = d.teamId || 'unknown';
+            totals[t] = (totals[t]||0) + Number(d.current||0);
+        });
+        // map to array with team info
+        const arr = TEAMS.map(team => ({ teamId: team.id, name: team.name, color: team.color, points: totals[team.id]||0 }));
+        arr.sort((a,b)=>b.points - a.points);
+        return arr;
+    }
+
+    function renderConstructorsTable() {
+        const tbody = document.querySelector('#constructorsTable tbody');
+        if (!tbody) return;
+        const arr = recalcConstructors();
+        tbody.innerHTML = '';
+        arr.forEach((c, idx) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `\
+                <td>${idx+1}</td>\
+                <td><span class="team-dot" style="background:${c.color}"></span> ${escapeHtml(c.name)}</td>\
+                <td><strong>${c.points}</strong></td>\
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function renderAll() { renderDriversTable(); renderRacesList(); }
+
+    // Form handlers
+    document.getElementById('raceForm').addEventListener('submit', e=>{
+        e.preventDefault();
+        const name = document.getElementById('raceName').value.trim() || ('CARRERA ' + (races.length+1));
+        const type = document.querySelector('input[name="raceType"]:checked').value;
+        const custom = document.getElementById('customPoints').value.trim();
+        const pointsArray = getPointsArrayForType(type, custom);
+        if (!pointsArray.length && type==='custom') { alert('Introduce puntos válidos para la carrera personalizada'); return; }
+        // collect results
+        const selects = Array.from(positionsArea.querySelectorAll('select'));
+        const results = selects.map(s => s.value === '' ? '' : Number(s.value));
+    applyRace(name, type, pointsArray, results);
+        // clear form selections
+        document.getElementById('raceForm').reset();
+        document.getElementById('customPointsArea').style.display='none';
+        renderPositionsSelectors();
+    });
+
+    document.querySelectorAll('input[name="raceType"]').forEach(r => r.addEventListener('change', e=>{
+        const type = e.target.value;
+        document.getElementById('customPointsArea').style.display = (type==='custom') ? 'block' : 'none';
+    }));
+
+    document.getElementById('saveInitial').addEventListener('click', ()=>{
+        // copy current initial inputs into drivers.initial
+        document.querySelectorAll('.driver-initial').forEach(inp=>{
+            const id = Number(inp.dataset.id); const v = Number(inp.value)||0; const d = drivers.find(x=>x.id==id); if (d) d.initial = v;
+        });
+        recalcStandings();
+        saveToStorage();
+        alert('Puntos iniciales guardados.');
+    });
+
+    document.getElementById('resetAll').addEventListener('click', ()=>{
+        if (!confirm('Reseteará puntos iniciales y eliminará todas las carreras. ¿Continuar?')) return;
+        drivers.forEach(d=>{ d.initial=0; d.current=0; }); races = []; renderAll(); renderPositionsSelectors();
+        saveToStorage();
+    });
+
+    document.getElementById('cancelEdit').addEventListener('click', ()=>{
+        editingRaceIndex = -1; document.getElementById('raceForm').reset(); document.getElementById('customPointsArea').style.display='none'; document.getElementById('cancelEdit').style.display='none'; document.getElementById('submitRaceBtn').textContent = 'Añadir carrera y aplicar puntos'; renderPositionsSelectors();
+    });
+
+    // Initialize
+    initDrivers();
+
+    // Expose for debugging in console
+    window._f1 = { drivers, races, recalcStandings, recalcConstructors };
+    </script>
+</body>
+</html>
